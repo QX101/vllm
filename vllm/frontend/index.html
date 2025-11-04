@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>vLLM智能助手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .glass-effect {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .chat-message-user {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .chat-message-assistant {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .tool-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .tool-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        }
+        .memory-item {
+            transition: all 0.3s ease;
+        }
+        .memory-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+            transform: translateX(5px);
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 50;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0, 0, 0, 0.4);
+        }
+        .modal-content {
+            background-color: #1f2937;
+            margin: 15% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 80%;
+            max-width: 600px;
+            border-radius: 10px;
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close:hover,
+        .close:focus {
+            color: black;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 5px;
+        }
+        .status-connected {
+            background-color: #10b981;
+        }
+        .status-disconnected {
+            background-color: #ef4444;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <div class="gradient-bg h-64 flex items-center justify-center">
+        <div class="text-center">
+            <h1 class="text-4xl font-bold mb-4">vLLM智能助手</h1>
+            <p class="text-xl opacity-90">强大的AI模型推理引擎</p>
+        </div>
+    </div>
+
+    <div class="container mx-auto px-4 py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- 左侧工具面板 -->
+            <div class="lg:col-span-1">
+                <div class="bg-gray-800 rounded-2xl p-6 shadow-lg">
+                    <h2 class="text-xl font-bold mb-4 flex items-center">
+                        <i class="fas fa-tools mr-2"></i>工具中心
+                    </h2>
+                    
+                    <div class="space-y-4">
+                        <!-- 数据库工具 -->
+                        <div class="tool-card bg-gray-700 rounded-xl p-4">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="font-bold flex items-center">
+                                    <span class="tool-icon mr-2">🗄️</span><i class="fas fa-database text-blue-400 mr-2"></i>数据库工具
+                                    <span class="status-indicator status-disconnected ml-2" id="database-status"></span>
+                                </h3>
+                                <button class="text-gray-400 hover:text-white" onclick="toggleToolForm('database')">
+                                    <i class="fas fa-chevron-down"></i>
+                                </button>
+                            </div>
+                            <div id="database-form" class="hidden space-y-3">
+                                <div>
+                                    <label class="block text-sm mb-1">数据库类型</label>
+                                    <select class="w-full bg-gray-600 rounded-lg p-2" id="database-type">
+                                        <option>PostgreSQL</option>
+                                        <option>MySQL</option>
+                                        <option>SQLite</option>
+                                        <option>MongoDB</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-sm mb-1">连接字符串</label>
+                                    <input type="text" class="w-full bg-gray-600 rounded-lg p-2" id="database-connection" placeholder="输入数据库连接字符串">
+                                </div>
+                                <div class="flex justify-between">
+                                    <button class="bg-blue-500 hover:bg-blue-600 px-4 py-2 rounded-lg flex items-center" onclick="testDatabaseConnection()">
+                                        <i class="fas fa-play mr-2"></i>测试连接
+                                    </button>
+                                    <button class="bg-green-500 hover:bg-green-600 px-4 py-2 rounded-lg flex items-center" onclick="saveDatabaseConfig()">
+                                        <i class="fas fa-save mr-2"></i>保存配置
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- API工具 -->
+                        <div class="tool-card bg-gray-700 rounded-xl p-4">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="font-bold flex items-center">
+                                    <span class="tool-icon mr-2">🔌</span><i class="fas fa-plug text-green-400 mr-2"></i>API工具
+                                    <span class="status-indicator status-disconnected ml-2" id="api-status"></span>
+                                </h3>
+                                <button class="text-gray-400 hover:text-white" onclick="toggleToolForm('api')">
+                                    <i class="fas fa-chevron-down"></i>
+                                </button>
+                            </div>
+                            <div id="api-form" class="hidden space-y-3">
+                                <div>
+                                    <label class="block text-sm mb-1">API名称</label>
+                                    <input type="text" class="w-full bg-gray-600 rounded-lg p-2" id="api-name" placeholder="输入API名称">
+                                </div>
+                                <div>
+                                    <label class="block text-sm mb-1">API地址</label>
+                                    <input type="text" class="w-full bg-gray-600 rounded-lg p-2" id="api-url" placeholder="输入API URL">
+                                </div>
+                                <div>
+                                    <label class="block text-sm mb-1">API密钥</label>
+                                    <input type="password" class="w-full bg-gray-600 rounded-lg p-2" id="api-key" placeholder="输入API密钥">
+                                </div>
+                                <div class="flex justify-between">
+                                    <button class="bg-blue-500 hover:bg-blue-600 px-4 py-2 rounded-lg flex items-center" onclick="testAPIConnection()">
+                                        <i class="fas fa-play mr-2"></i>测试连接
+                                    </button>
+                                    <button class="bg-green-500 hover:bg-green-600 px-4 py-2 rounded-lg flex items-center" onclick="saveAPIConfig()">
+                                        <i class="fas fa-save mr-2"></i>保存配置
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 文档解析工具 -->
+                        <div class="tool-card bg-gray-700 rounded-xl p-4">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="font-bold flex items-center">
+                                    <span class="tool-icon mr-2">📄</span><i class="fas fa-file-text text-orange-400 mr-2"></i>文档解析
+                                    <span class="status-indicator status-disconnected ml-2" id="document-status"></span>
+                                </h3>
+                                <button class="text-gray-400 hover:text-white" onclick="toggleToolForm('document')">
+                                    <i class="fas fa-chevron-down"></i>
+                                </button>
+                            </div>
+                            <div id="document-form" class="hidden space-y-3">
+                                <div>
+                                    <label class="block text-sm mb-1">文档类型</label>
+                                    <select class="w-full bg-gray-600 rounded-lg p-2" id="document-type">
+                                        <option>PDF</option>
+                                        <option>Word</option>
+                                        <option>Excel</option>
+                                        <option>Markdown</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-sm mb-1">上传文档</label>
+                                    <input type="file" class="w-full bg-gray-600 rounded-lg p-2" id="document-upload" accept=".pdf,.docx,.xlsx,.md">
+                                </div>
+                                <div class="flex justify-between">
+                                    <button class="bg-blue-500 hover:bg-blue-600 px-4 py-2 rounded-lg flex items-center" onclick="parseDocument()">
+                                        <i class="fas fa-play mr-2"></i>解析文档
+                                    </button>
+                                    <button class="bg-green-500 hover:bg-green-600 px-4 py-2 rounded-lg flex items-center" onclick="saveDocumentConfig()">
+                                        <i class="fas fa-save mr-2"></i>保存配置
+                                    </button>
+                                </div>
+                                <div class="mt-3">
+                                    <button class="w-full bg-purple-500 hover:bg-purple-600 px-4 py-2 rounded-lg flex items-center justify-center" onclick="openDocumentQA()" disabled id="document-qa-button">
+                                        <i class="fas fa-question-circle mr-2"></i>开始问答
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 中间聊天区域 -->
+            <div class="lg:col-span-2">
+                <div class="bg-gray-800 rounded-2xl p-6 shadow-lg flex flex-col h-[calc(100vh-300px)]">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-bold flex items-center">
+                            <i class="fas fa-comments mr-2"></i>聊天界面
+                        </h2>
+                        <div class="flex space-x-2">
+                            <button class="bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded-lg flex items-center">
+                                <i class="fas fa-history mr-1"></i>历史
+                            </button>
+                            <button class="bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded-lg flex items-center" onclick="openSettingsModal()">
+                                <i class="fas fa-cog mr-1"></i>设置
+                            </button>
+                            <button class="bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded-lg flex items-center" onclick="openDebugConsole()">
+                                <i class="fas fa-bug mr-1"></i>调试
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto mb-4 space-y-4" id="chat-messages">
+                        <!-- 聊天消息将在这里动态添加 -->
+                        <div class="chat-message-assistant rounded-lg p-4 max-w-[80%]">
+                            <p>您好！我是vLLM智能助手，有什么可以帮助您的吗？</p>
+                        </div>
+                    </div>
+
+                    <div class="flex space-x-2">
+                        <input type="text" id="user-input" placeholder="输入您的问题..." class="flex-1 bg-gray-700 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <button id="send-button" class="bg-blue-500 hover:bg-blue-600 px-4 py-3 rounded-lg flex items-center">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧记忆管理 -->
+            <div class="lg:col-span-1">
+                <div class="bg-gray-800 rounded-2xl p-6 shadow-lg">
+                    <h2 class="text-xl font-bold mb-4 flex items-center">
+                        <i class="fas fa-brain mr-2"></i>记忆管理
+                    </h2>
+                    
+                    <div class="space-y-4">
+                        <div class="flex justify-between items-center mb-3">
+                            <h3 class="font-bold">长期记忆</h3>
+                            <div class="flex space-x-2">
+                                <button class="text-sm bg-gray-700 hover:bg-gray-600 px-2 py-1 rounded" onclick="openMemorySettings()">
+                                    <i class="fas fa-cog mr-1"></i>设置
+                                </button>
+                                <button class="text-sm bg-blue-500 hover:bg-blue-600 px-2 py-1 rounded" onclick="refreshMemory()">
+                                    <i class="fas fa-refresh mr-1"></i>刷新
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="memory-stats grid grid-cols-3 gap-2 mb-3">
+                            <div class="stat-item bg-gray-700 rounded-lg p-2 text-center">
+                                <span class="stat-label block text-xs text-gray-400">记忆数量</span>
+                                <span class="stat-value block font-bold">15</span>
+                            </div>
+                            <div class="stat-item bg-gray-700 rounded-lg p-2 text-center">
+                                <span class="stat-label block text-xs text-gray-400">占用空间</span>
+                                <span class="stat-value block font-bold">2.3MB</span>
+                            </div>
+                            <div class="stat-item bg-gray-700 rounded-lg p-2 text-center">
+                                <span class="stat-label block text-xs text-gray-400">最后更新</span>
+                                <span class="stat-value block font-bold text-xs">2023-05-20</span>
+                            </div>
+                        </div>
+                        
+                        <div class="space-y-2 max-h-[250px] overflow-y-auto">
+                            <!-- 记忆项将在这里动态添加 -->
+                            <div class="memory-item bg-gray-700 rounded-lg p-3 cursor-pointer" onclick="viewMemoryDetail(this)">
+                                <div class="flex justify-between items-start">
+                                    <h4 class="font-medium">用户偏好</h4>
+                                    <span class="text-xs text-gray-400">2025-11-04</span>
+                                </div>
+                                <p class="text-sm text-gray-300 mt-1">用户喜欢使用简洁的回答风格</p>
+                            </div>
+                            
+                            <div class="memory-item bg-gray-700 rounded-lg p-3 cursor-pointer" onclick="viewMemoryDetail(this)">
+                                <div class="flex justify-between items-start">
+                                    <h4 class="font-medium">项目信息</h4>
+                                    <span class="text-xs text-gray-400">2025-11-03</span>
+                                </div>
+                                <p class="text-sm text-gray-300 mt-1">用户正在开发一个AI聊天应用</p>
+                            </div>
+                            
+                            <div class="memory-item bg-gray-700 rounded-lg p-3 cursor-pointer" onclick="viewMemoryDetail(this)">
+                                <div class="flex justify-between items-start">
+                                    <h4 class="font-medium">技术方案选型</h4>
+                                    <span class="text-xs text-gray-400">2025-11-02</span>
+                                </div>
+                                <p class="text-sm text-gray-300 mt-1">用户正在考虑使用vLLM或TensorRT-LLM</p>
+                            </div>
+                        </div>
+                        
+                        <div class="flex justify-between mt-4">
+                            <button class="bg-red-500 hover:bg-red-600 px-4 py-2 rounded-lg flex items-center">
+                                <i class="fas fa-trash mr-2"></i>清理历史
+                            </button>
+                            <button class="bg-blue-500 hover:bg-blue-600 px-4 py-2 rounded-lg flex items-center">
+                                <i class="fas fa-save mr-2"></i>保存记忆
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 记忆设置模态框 -->
+    <div id="memorySettingsModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2 class="text-xl font-bold mb-4">记忆设置</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm mb-1">长期记忆存储策略</label>
+                    <select class="w-full bg-gray-600 rounded-lg p-2">
+                        <option>自动存储所有对话</option>
+                        <option>仅存储重要对话</option>
+                        <option>手动存储</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">记忆保留时间 (天)</label>
+                    <input type="number" class="w-full bg-gray-600 rounded-lg p-2" value="30">
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">最大记忆数量</label>
+                    <input type="number" class="w-full bg-gray-600 rounded-lg p-2" value="100">
+                </div>
+                <div class="flex justify-between">
+                    <button class="bg-blue-500 hover:bg-blue-600 px-4 py-2 rounded-lg">保存设置</button>
+                    <button class="bg-gray-600 hover:bg-gray-500 px-4 py-2 rounded-lg">取消</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 记忆详情模态框 -->
+    <div id="memoryDetailModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2 class="text-xl font-bold mb-4" id="memory-detail-title">记忆详情</h2>
+            <div class="space-y-4">
+                <div>
+                    <span id="memory-detail-date" class="text-sm text-gray-400"></span>
+                </div>
+                <div>
+                    <p id="memory-detail-content" class="text-gray-300"></p>
+                </div>
+                <div class="flex justify-between">
+                    <button class="bg-red-500 hover:bg-red-600 px-4 py-2 rounded-lg" onclick="deleteMemory()">删除</button>
+                    <button class="bg-gray-600 hover:bg-gray-500 px-4 py-2 rounded-lg" onclick="closeModal('memoryDetailModal')">关闭</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 智能客服模态框 -->
+    <div id="smartServiceModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2 class="text-xl font-bold mb-4">智能客服设置</h2>
+            <div class="space-y-4">
+                <div class="flex items-center">
+                    <input type="checkbox" id="smart-service-enabled" class="mr-2" checked>
+                    <label for="smart-service-enabled" class="text-sm">启用智能客服</label>
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">客服名称</label>
+                    <input type="text" id="smart-service-name" class="w-full bg-gray-600 rounded-lg p-2" placeholder="输入客服名称" value="小助手">
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">客服头像</label>
+                    <input type="file" id="smart-service-avatar" class="w-full bg-gray-600 rounded-lg p-2" accept=".png,.jpg,.jpeg">
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">欢迎语</label>
+                    <textarea id="smart-service-greeting" class="w-full bg-gray-600 rounded-lg p-2" placeholder="输入智能客服欢迎语" rows="3">您好！我是您的智能客服助手，有什么可以帮助您的吗？</textarea>
+                </div>
+                <div class="flex justify-between">
+                    <button class="bg-blue-500 hover:bg-blue-600 px-4 py-2 rounded-lg" onclick="saveSmartServiceSettings()">保存设置</button>
+                    <button class="bg-gray-600 hover:bg-gray-500 px-4 py-2 rounded-lg" onclick="closeModal('smartServiceModal')">取消</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 设置模态框 -->
+    <div id="settingsModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2 class="text-xl font-bold mb-4">系统设置</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm mb-1">系统提示词</label>
+                    <textarea id="system-prompt" class="w-full bg-gray-600 rounded-lg p-2" placeholder="输入系统提示词" rows="5">您是一个智能助手，有什么可以帮助您的吗？</textarea>
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">用户身份</label>
+                    <input type="text" id="user-identity" class="w-full bg-gray-600 rounded-lg p-2" placeholder="输入用户身份" value="用户">
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">启用多模型模式</label>
+                    <div class="flex items-center space-x-2">
+                        <input type="checkbox" id="multi-model-enabled" class="rounded text-blue-500">
+                        <span>同时使用多个模型生成回答</span>
+                    </div>
+                </div>
+                <div id="model-selection" class="hidden space-y-3">
+                    <label class="block text-sm mb-1">选择模型</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="flex items-center space-x-2">
+                            <input type="checkbox" id="model-gpt3" class="rounded text-blue-500" checked>
+                            <span>GPT-3.5</span>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <input type="checkbox" id="model-gpt4" class="rounded text-blue-500" checked>
+                            <span>GPT-4</span>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <input type="checkbox" id="model-claude" class="rounded text-blue-500">
+                            <span>Claude 3</span>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <input type="checkbox" id="model-gemini" class="rounded text-blue-500">
+                            <span>Gemini Advanced</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex justify-between">
+                    <button class="bg-blue-500 hover:bg-blue-600 px-4 py-2 rounded-lg" onclick="saveSettings()">保存设置</button>
+                    <button class="bg-gray-600 hover:bg-gray-500 px-4 py-2 rounded-lg" onclick="closeModal('settingsModal')">取消</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 调试控制台模态框 -->
+    <div id="debugConsoleModal" class="modal">
+        <div class="modal-content w-11/12 max-w-4xl h-3/4 overflow-y-auto">
+            <span class="close">&times;</span>
+            <h2 class="text-xl font-bold mb-4">调试控制台</h2>
+            <div class="flex justify-between mb-4">
+                <div class="flex space-x-2">
+                    <button class="bg-blue-500 hover:bg-blue-600 px-3 py-1 rounded-lg text-sm" onclick="clearLogs()">清除日志</button>
+                    <button class="bg-green-500 hover:bg-green-600 px-3 py-1 rounded-lg text-sm" onclick="exportLogs()">导出日志</button>
+                </div>
+                <div class="flex items-center">
+                    <label class="text-sm mr-2">日志级别:</label>
+                    <select id="logLevelFilter" class="bg-gray-600 rounded-lg p-1 text-sm">
+                        <option value="all">全部</option>
+                        <option value="info">信息</option>
+                        <option value="warning">警告</option>
+                        <option value="error">错误</option>
+                    </select>
+                </div>
+            </div>
+            <div id="debugLogs" class="space-y-2 text-sm">
+                <!-- 日志信息将在这里动态添加 -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- 文档问答模态框 -->
+    <div id="documentQAModal" class="modal">
+        <div class="modal-content w-11/12 max-w-4xl h-3/4">
+            <span class="close">&times;</span>
+            <h2 class="text-xl font-bold mb-4">文档问答</h2>
+            <div class="flex flex-col h-full">
+                <div class="flex justify-between mb-4">
+                    <h3 id="document-qa-title" class="font-medium">未选择文档</h3>
+                    <button class="bg-blue-500 hover:bg-blue-600 px-3 py-1 rounded-lg text-sm" onclick="refreshDocumentQA()">刷新</button>
+                </div>
+                <div class="flex-1 flex gap-4 overflow-hidden">
+                    <!-- 左侧文档内容 -->
+                    <div class="w-1/3 bg-gray-700 rounded-lg p-4 overflow-y-auto">
+                        <h4 class="font-medium mb-3">文档内容</h4>
+                        <div id="document-content" class="space-y-4 text-sm">
+                            <!-- 文档内容将在这里动态添加 -->
+                            <p class="text-gray-400">请先上传并解析文档</p>
+                        </div>
+                    </div>
+                    
+                    <!-- 右侧问答区域 -->
+                    <div class="flex-1 flex flex-col">
+                        <div class="h-1/3 bg-gray-700 rounded-lg p-4 overflow-y-auto mb-4">
+                            <h4 class="font-medium mb-3">问答历史</h4>
+                            <div id="document-qa-history" class="space-y-3">
+                                <!-- 问答历史将在这里动态添加 -->
+                            </div>
+                        </div>
+                        <div class="h-2/3 bg-gray-700 rounded-lg p-4 flex flex-col">
+                            <h4 class="font-medium mb-3">提出问题</h4>
+                            <div class="flex-1 flex flex-col">
+                                <textarea id="document-qa-question" class="flex-1 w-full bg-gray-600 rounded-lg p-2 mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="请输入您的问题..." rows="5"></textarea>
+                                <div class="flex justify-end">
+                                    <button class="bg-blue-500 hover:bg-blue-600 px-4 py-2 rounded-lg flex items-center" onclick="sendDocumentQA()">
+                                        <i class="fas fa-paper-plane mr-2"></i>发送
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 智能客服聊天窗口 -->
+    <div id="smartServiceChat" class="fixed bottom-6 right-6 w-80 bg-gray-800 rounded-2xl shadow-lg z-50 hidden">
+        <div class="flex justify-between items-center p-4 border-b border-gray-700">
+            <div class="flex items-center">
+                <img id="smart-service-avatar-img" src="https://via.placeholder.com/40" alt="智能客服" class="w-10 h-10 rounded-full mr-3">
+                <div>
+                    <h4 id="smart-service-name-display" class="font-bold">小助手</h4>
+                    <p class="text-xs text-gray-400">智能客服</p>
+                </div>
+            </div>
+            <button class="text-gray-400 hover:text-white" onclick="closeSmartServiceChat()">
+                <i class="fas fa-times text-lg"></i>
+            </button>
+        </div>
+        <div class="h-80 overflow-y-auto p-4 space-y-3" id="smart-service-messages">
+            <div class="bg-gray-700 rounded-lg p-3 max-w-[80%]">
+                <p>您好！我是您的智能客服助手，有什么可以帮助您的吗？</p>
+            </div>
+        </div>
+        <div class="p-4 border-t border-gray-700 flex space-x-2">
+            <input type="text" id="smart-service-input" placeholder="请输入您的问题..." class="flex-1 bg-gray-700 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button class="bg-blue-500 hover:bg-blue-600 px-3 py-2 rounded-lg flex items-center" onclick="sendSmartServiceMessage()">
+                <i class="fas fa-paper-plane"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 智能客服按钮 -->
+    <button class="fixed bottom-6 right-6 bg-blue-500 hover:bg-blue-600 w-14 h-14 rounded-full flex items-center justify-center shadow-lg z-40">
+        <i class="fas fa-headset text-white text-xl"></i>
+    </button>
+
+    <script>
+        // 工具表单切换
+        function toggleToolForm(toolName) {
+            const form = document.getElementById(`${toolName}-form`);
+            if (form.classList.contains('hidden')) {
+                form.classList.remove('hidden');
+            } else {
+                form.classList.add('hidden');
+            }
+        }
+
+        // 发送消息
+        document.getElementById('send-button').addEventListener('click', sendMessage);
+        document.getElementById('user-input').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        function sendMessage() {
+            const userInput = document.getElementById('user-input');
+            const message = userInput.value.trim();
+            
+            if (!message) {
+                log('用户尝试发送空消息', 'warning');
+                return;
+            }
+            
+            log(`用户发送消息: ${message}`, 'info');
+            
+            // 添加用户消息到聊天界面
+            addMessage(message, 'user');
+            userInput.value = '';
+            
+            // 获取系统设置
+            const systemPrompt = localStorage.getItem('systemPrompt') || '您是一个智能助手，有什么可以帮助您的吗？';
+            const userIdentity = localStorage.getItem('userIdentity') || '用户';
+            const multiModelEnabled = localStorage.getItem('multiModelEnabled') === 'true';
+            
+            log(`使用系统提示词: ${systemPrompt}`, 'info');
+            log(`使用用户身份: ${userIdentity}`, 'info');
+            log(`多模型模式: ${multiModelEnabled}`, 'info');
+            
+            if (multiModelEnabled) {
+                // 获取选中的模型
+                const selectedModels = getSelectedModels();
+                log(`选中的模型: ${selectedModels.join(', ')}`, 'info');
+                
+                // 为每个选中的模型生成回复
+                selectedModels.forEach(model => {
+                    setTimeout(() => {
+                        const response = getModelResponse(model, message, systemPrompt);
+                        log(`模型${model}回复消息: ${response.substring(0, 100)}...`, 'info');
+                        addMessage(response, 'assistant', model);
+                    }, 1000 + Math.random() * 2000); // 不同模型有不同的延迟
+                });
+            } else {
+                // 模拟单AI回复
+                setTimeout(() => {
+                    const response = getRandomResponse();
+                    log(`AI回复消息: ${response}`, 'info');
+                    addMessage(response, 'assistant');
+                }, 1000);
+            }
+        }
+
+        function addMessage(content, sender, model = null) {
+            const chatMessages = document.getElementById('chat-messages');
+            const messageDiv = document.createElement('div');
+            
+            if (sender === 'user') {
+                messageDiv.className = 'chat-message-user rounded-lg p-4 max-w-[80%] ml-auto mb-6';
+                messageDiv.innerHTML = `<p>${content}</p>`;
+            } else {
+                const modelName = model ? getModelName(model) : 'AI助手';
+                const modelColor = model ? getModelColor(model) : '#667eea';
+                
+                messageDiv.className = 'chat-message-assistant rounded-lg p-4 max-w-[80%] mb-6';
+                messageDiv.innerHTML = `\n                    <div class="flex justify-between items-start mb-2">\n                        <div class="flex items-center">\n                            <span class="model-badge" style="background-color: ${modelColor}; margin-right: 8px; padding: 2px 8px; border-radius: 4px; font-size: 12px;">${modelName}</span>\n                            <span class="text-xs text-gray-400">${new Date().toLocaleTimeString()}</span>\n                        </div>\n                        <div class="flex items-center">\n                            <button class="text-gray-400 hover:text-yellow-500 mr-4" onclick="likeMessage(this, '${model || ''}')">\n                                <i class="far fa-thumbs-up"></i>\n                                <span class="like-count ml-1">0</span>\n                            </button>\n                            <button class="text-gray-400 hover:text-blue-500" onclick="toggleComment(this, '${model || ''}')">\n                                <i class="far fa-comment-dots"></i>\n                                <span class="comment-count ml-1">0</span>\n                            </button>\n                        </div>\n                    </div>\n                    <p>${content}</p>\n                    <div class="comment-form hidden mt-3">\n                        <textarea class="w-full bg-gray-600 rounded-lg p-2 mb-2 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="添加评论..." rows="2"></textarea>\n                        <div class="flex justify-end">\n                            <button class="bg-blue-500 hover:bg-blue-600 px-3 py-1 rounded-lg text-sm mr-2" onclick="submitComment(this)">提交</button>\n                            <button class="bg-gray-600 hover:bg-gray-500 px-3 py-1 rounded-lg text-sm" onclick="cancelComment(this)">取消</button>\n                        </div>\n                    </div>\n                    <div class="comments-list mt-3 space-y-2"></div>\n                `;
+            }
+            
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function getRandomResponse() {
+            const responses = [
+                '这是一个很好的问题！让我为您详细解答。',
+                '我明白您的需求了，我会尽力帮助您。',
+                '根据我的了解，这个问题可以这样解决...',
+                '您提到的这个话题很有趣，让我深入探讨一下。',
+                '好的，我会为您提供相关的信息和建议。'
+            ];
+            return responses[Math.floor(Math.random() * responses.length)];
+        }
+        
+        // 获取不同模型的回复
+        function getModelResponse(model, message, systemPrompt) {
+            // 为不同的模型生成不同风格的回复
+            const responses = {
+                "gpt3": [
+                    "[GPT-3.5] 这是对您问题的回答: \"" + message + "\"\n\n基于系统提示词: " + systemPrompt.substring(0, 50) + "...\n\n我会从多个角度为您分析这个问题。",
+                    "[GPT-3.5] 关于您的问题: \"" + message + "\"\n\n我的回答是: \n\n根据我的理解，这个问题主要涉及以下几个方面...",
+                    "[GPT-3.5] 您好！对于您的问题: \"" + message + "\"\n\n我为您提供以下解答: \n\n首先，让我们明确问题的核心..."
+                ],
+                "gpt4": [
+                    "[GPT-4] 这是对您问题的详细回答: \"" + message + "\"\n\n基于系统提示词: " + systemPrompt.substring(0, 50) + "...\n\n作为更先进的模型，我将为您提供更深入的分析。",
+                    "[GPT-4] 关于您的问题: \"" + message + "\"\n\n我的专业回答是: \n\n经过全面分析，我认为这个问题的最佳解决方案是...",
+                    "[GPT-4] 您好！对于您的问题: \"" + message + "\"\n\n我为您提供以下专业解答: \n\n首先，让我们从根本上理解这个问题..."
+                ],
+                "claude": [
+                    "[Claude 3] 这是对您问题的回答: \"" + message + "\"\n\n基于系统提示词: " + systemPrompt.substring(0, 50) + "...\n\n我会为您提供清晰、简洁的解答。",
+                    "[Claude 3] 关于您的问题: \"" + message + "\"\n\n我的回答是: \n\n根据我的分析，这个问题可以通过以下步骤解决...",
+                    "[Claude 3] 您好！对于您的问题: \"" + message + "\"\n\n我为您提供以下解答: \n\n让我们逐步分析这个问题..."
+                ],
+                "gemini": [
+                    "[Gemini Advanced] 这是对您问题的回答: \"" + message + "\"\n\n基于系统提示词: " + systemPrompt.substring(0, 50) + "...\n\n我会为您提供全面、准确的解答。",
+                    "[Gemini Advanced] 关于您的问题: \"" + message + "\"\n\n我的回答是: \n\n经过综合分析，我认为这个问题的关键在于...",
+                    "[Gemini Advanced] 您好！对于您的问题: \"" + message + "\"\n\n我为您提供以下解答: \n\n首先，让我们了解这个问题的背景..."
+                ]
+            };
+            
+            const modelResponses = responses[model] || responses["gpt3"];
+            return modelResponses[Math.floor(Math.random() * modelResponses.length)];
+        }
+        
+        // 获取选中的模型
+        function getSelectedModels() {
+            const models = [];
+            
+            if (document.getElementById('model-gpt3').checked) {
+                models.push('gpt3');
+            }
+            if (document.getElementById('model-gpt4').checked) {
+                models.push('gpt4');
+            }
+            if (document.getElementById('model-claude').checked) {
+                models.push('claude');
+            }
+            if (document.getElementById('model-gemini').checked) {
+                models.push('gemini');
+            }
+            
+            // 默认至少选中一个模型
+            return models.length > 0 ? models : ['gpt3'];
+        }
+        
+        // 获取模型名称
+        function getModelName(model) {
+            const modelNames = {
+                'gpt3': 'GPT-3.5',
+                'gpt4': 'GPT-4',
+                'claude': 'Claude 3',
+                'gemini': 'Gemini Advanced'
+            };
+            
+            return modelNames[model] || 'AI助手';
+        }
+        
+        // 获取模型颜色
+        function getModelColor(model) {
+            const modelColors = {
+                'gpt3': '#667eea',
+                'gpt4': '#10b981',
+                'claude': '#f59e0b',
+                'gemini': '#8b5cf6'
+            };
+            
+            return modelColors[model] || '#667eea';
+        }
+
+        // 模态框控制
+        function openModal(modalId) {
+            document.getElementById(modalId).style.display = "block";
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = "none";
+        }
+
+        // 点击模态框外部关闭
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = "none";
+            }
+        }
+
+        // 记忆设置模态框
+        function openMemorySettings() {
+            openModal('memorySettingsModal');
+        }
+
+        // 设置模态框
+        function openSettingsModal() {
+            openModal('settingsModal');
+            log('打开系统设置', 'info');
+        }
+        
+        // 调试控制台
+        function openDebugConsole() {
+            openModal('debugConsoleModal');
+            log('打开调试控制台', 'info');
+        }
+        
+        // 日志记录
+        function log(message, level = 'info') {
+            const timestamp = new Date().toISOString();
+            const logEntry = {
+                timestamp: timestamp,
+                message: message,
+                level: level
+            };
+            
+            // 保存到本地存储
+            const logs = JSON.parse(localStorage.getItem('debugLogs') || '[]');
+            logs.push(logEntry);
+            localStorage.setItem('debugLogs', JSON.stringify(logs));
+            
+            // 更新日志显示
+            updateLogsDisplay();
+        }
+        
+        // 更新日志显示
+        function updateLogsDisplay() {
+            const logsContainer = document.getElementById('debugLogs');
+            const logLevelFilter = document.getElementById('logLevelFilter').value;
+            const logs = JSON.parse(localStorage.getItem('debugLogs') || '[]');
+            
+            logsContainer.innerHTML = '';
+            
+            logs.forEach(logEntry => {
+                // 应用日志级别过滤
+                if (logLevelFilter !== 'all' && logEntry.level !== logLevelFilter) {
+                    return;
+                }
+                
+                const logDiv = document.createElement('div');
+                logDiv.className = `p-2 rounded-lg ${getLogLevelClass(logEntry.level)}`;
+                logDiv.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <span class="text-xs text-gray-400">${logEntry.timestamp}</span>
+                        <span class="text-xs px-1 py-0.5 rounded-full ${getLogLevelBadgeClass(logEntry.level)}">${logEntry.level}</span>
+                    </div>
+                    <p>${logEntry.message}</p>
+                `;
+                logsContainer.appendChild(logDiv);
+            });
+            
+            // 滚动到底部
+            if (logsContainer.scrollHeight > logsContainer.clientHeight) {
+                logsContainer.scrollTop = logsContainer.scrollHeight;
+            }
+        }
+        
+        // 获取日志级别对应的CSS类
+        function getLogLevelClass(level) {
+            switch (level) {
+                case 'error':
+                    return 'bg-red-900 bg-opacity-50 border border-red-500';
+                case 'warning':
+                    return 'bg-yellow-900 bg-opacity-50 border border-yellow-500';
+                case 'info':
+                default:
+                    return 'bg-blue-900 bg-opacity-50 border border-blue-500';
+            }
+        }
+        
+        // 获取日志级别对应的徽章CSS类
+        function getLogLevelBadgeClass(level) {
+            switch (level) {
+                case 'error':
+                    return 'bg-red-500';
+                case 'warning':
+                    return 'bg-yellow-500';
+                case 'info':
+                default:
+                    return 'bg-blue-500';
+            }
+        }
+        
+        // 清除日志
+        function clearLogs() {
+            if (confirm('确定要清除所有日志吗？此操作不可恢复！')) {
+                localStorage.removeItem('debugLogs');
+                updateLogsDisplay();
+                log('日志已清除', 'info');
+            }
+        }
+        
+        // 导出日志
+        function exportLogs() {
+            const logs = JSON.parse(localStorage.getItem('debugLogs') || '[]');
+            const logText = logs.map(logEntry => `${logEntry.timestamp} [${logEntry.level.toUpperCase()}]: ${logEntry.message}`).join('\n');
+            
+            const blob = new Blob([logText], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `vllm_debug_logs_${new Date().toISOString().slice(0, 10)}.txt`;
+            a.click();
+            
+            URL.revokeObjectURL(url);
+            log('日志已导出', 'info');
+        }
+        
+        // 初始化日志显示
+        function initLogs() {
+            // 加载日志
+            updateLogsDisplay();
+            
+            // 监听日志级别过滤变化
+            document.getElementById('logLevelFilter').addEventListener('change', updateLogsDisplay);
+            
+            // 添加初始日志
+            log('调试控制台已初始化', 'info');
+        }
+        
+        // 智能客服模态框
+        function openSmartService() {
+            openModal('smartServiceModal');
+        }
+
+        // 测试数据库连接
+        function testDatabaseConnection() {
+            const statusIndicator = document.getElementById('database-status');
+            const connectionString = document.getElementById('database-connection').value;
+            
+            if (!connectionString) {
+                alert('请输入数据库连接字符串');
+                log('数据库连接测试失败: 连接字符串为空', 'error');
+                return;
+            }
+            
+            log(`正在测试数据库连接: ${connectionString}`, 'info');
+            
+            // 模拟连接测试
+            statusIndicator.classList.remove('status-disconnected');
+            statusIndicator.classList.add('status-connected');
+            
+            // 模拟延迟
+            setTimeout(() => {
+                alert('数据库连接测试成功！');
+                log('数据库连接测试成功', 'info');
+            }, 1000);
+        }
+
+        // 保存数据库配置
+        function saveDatabaseConfig() {
+            const databaseType = document.getElementById('database-type').value;
+            const connectionString = document.getElementById('database-connection').value;
+            
+            if (!connectionString) {
+                alert('请输入数据库连接字符串');
+                log('保存数据库配置失败: 连接字符串为空', 'error');
+                return;
+            }
+            
+            // 保存到本地存储
+            localStorage.setItem('databaseConfig', JSON.stringify({
+                type: databaseType,
+                connection: connectionString
+            }));
+            
+            alert('数据库配置已保存！');
+            log(`数据库配置已保存: ${databaseType}, ${connectionString}`, 'info');
+        }
+
+        // 测试API连接
+        function testAPIConnection() {
+            const statusIndicator = document.getElementById('api-status');
+            const apiUrl = document.getElementById('api-url').value;
+            
+            if (!apiUrl) {
+                alert('请输入API地址');
+                log('API连接测试失败: API地址为空', 'error');
+                return;
+            }
+            
+            log(`正在测试API连接: ${apiUrl}`, 'info');
+            
+            // 模拟连接测试
+            statusIndicator.classList.remove('status-disconnected');
+            statusIndicator.classList.add('status-connected');
+            
+            // 模拟延迟
+            setTimeout(() => {
+                alert('API连接测试成功！');
+                log('API连接测试成功', 'info');
+            }, 1000);
+        }
+
+        // 保存API配置
+        function saveAPIConfig() {
+            const apiName = document.getElementById('api-name').value;
+            const apiUrl = document.getElementById('api-url').value;
+            const apiKey = document.getElementById('api-key').value;
+            
+            if (!apiName || !apiUrl) {
+                alert('请输入API名称和地址');
+                log('保存API配置失败: API名称或地址为空', 'error');
+                return;
+            }
+            
+            // 保存到本地存储
+            localStorage.setItem('apiConfig', JSON.stringify({
+                name: apiName,
+                url: apiUrl,
+                key: apiKey
+            }));
+            
+            alert('API配置已保存！');
+            log(`API配置已保存: ${apiName}, ${apiUrl}`, 'info');
+        }
+
+        // 解析文档
+        function parseDocument() {
+            const statusIndicator = document.getElementById('document-status');
+            const fileInput = document.getElementById('document-upload');
+            
+            if (!fileInput.files || fileInput.files.length === 0) {
+                alert('请上传文档');
+                log('文档解析失败: 未选择文件', 'error');
+                return;
+            }
+            
+            const file = fileInput.files[0];
+            
+            log(`正在解析文档: ${file.name} (${file.type}, ${file.size} bytes)`, 'info');
+            
+            // 模拟解析过程
+            statusIndicator.classList.remove('status-disconnected');
+            statusIndicator.classList.add('status-connected');
+            
+            // 模拟延迟
+            setTimeout(() => {
+                alert(`文档"${file.name}"解析成功！`);
+                log(`文档解析成功: ${file.name}`, 'info');
+                
+                // 启用开始问答按钮
+                document.getElementById('document-qa-button').disabled = false;
+                
+                // 保存文档信息
+                const documentContent = {
+                    id: Date.now(),
+                    name: file.name,
+                    type: file.type,
+                    size: file.size,
+                    content: `这是文档"${file.name}"的模拟内容。\n\n文档类型: ${file.type}\n文件大小: ${file.size} bytes\n\n这里是文档的具体内容示例: \n\n1. 文档的第一点内容\n2. 文档的第二点内容\n3. 文档的第三点内容\n4. 文档的第四点内容\n5. 文档的第五点内容`,
+                    uploadDate: new Date().toISOString()
+                };
+                
+                localStorage.setItem('currentDocument', JSON.stringify(documentContent));
+                log(`文档内容已保存: ${file.name}`, 'info');
+            }, 2000);
+        }
+
+        // 保存文档配置
+        function saveDocumentConfig() {
+            const documentType = document.getElementById('document-type').value;
+            
+            // 保存到本地存储
+            localStorage.setItem('documentConfig', JSON.stringify({
+                type: documentType
+            }));
+            
+            alert('文档配置已保存！');
+            log(`文档配置已保存: ${documentType}`, 'info');
+        }
+        
+        // 打开文档问答模态框
+        function openDocumentQA() {
+            openModal('documentQAModal');
+            log('打开文档问答', 'info');
+            
+            // 加载文档内容
+            loadDocumentContent();
+        }
+        
+        // 加载文档内容
+        function loadDocumentContent() {
+            const documentContent = JSON.parse(localStorage.getItem('currentDocument'));
+            if (!documentContent) {
+                document.getElementById('document-qa-title').textContent = '未选择文档';
+                document.getElementById('document-content').innerHTML = '<p class="text-gray-400">请先上传并解析文档</p>';
+                return;
+            }
+            
+            document.getElementById('document-qa-title').textContent = documentContent.name;
+            
+            // 显示文档内容
+            const contentDiv = document.getElementById('document-content');
+            contentDiv.innerHTML = '';
+            
+            // 将文档内容按段落分割
+            const paragraphs = documentContent.content.split('\n\n');
+            paragraphs.forEach(paragraph => {
+                if (paragraph.trim()) {
+                    const p = document.createElement('p');
+                    p.textContent = paragraph.trim();
+                    contentDiv.appendChild(p);
+                }
+            });
+            
+            // 加载问答历史
+            loadQAHistory(documentContent.id);
+        }
+        
+        // 加载问答历史
+        function loadQAHistory(documentId) {
+            const qaHistory = JSON.parse(localStorage.getItem(`qaHistory_${documentId}`)) || [];
+            const historyDiv = document.getElementById('document-qa-history');
+            historyDiv.innerHTML = '';
+            
+            qaHistory.forEach(qa => {
+                // 添加用户问题
+                const userQuestion = document.createElement('div');
+                userQuestion.className = 'bg-blue-500 rounded-lg p-2 max-w-[80%] ml-auto';
+                userQuestion.textContent = qa.question;
+                historyDiv.appendChild(userQuestion);
+                
+                // 添加AI回答
+                const aiAnswer = document.createElement('div');
+                aiAnswer.className = 'bg-gray-600 rounded-lg p-2 max-w-[80%]';
+                aiAnswer.textContent = qa.answer;
+                historyDiv.appendChild(aiAnswer);
+            });
+            
+            // 滚动到底部
+            historyDiv.scrollTop = historyDiv.scrollHeight;
+        }
+        
+        // 发送文档问答
+        function sendDocumentQA() {
+            const questionInput = document.getElementById('document-qa-question');
+            const question = questionInput.value.trim();
+            
+            if (!question) {
+                alert('请输入您的问题');
+                log('文档问答失败: 问题为空', 'error');
+                return;
+            }
+            
+            const documentContent = JSON.parse(localStorage.getItem('currentDocument'));
+            if (!documentContent) {
+                alert('请先上传并解析文档');
+                log('文档问答失败: 未选择文档', 'error');
+                return;
+            }
+            
+            log(`用户对文档"${documentContent.name}"提问: ${question}`, 'info');
+            
+            // 添加用户问题到历史
+            const historyDiv = document.getElementById('document-qa-history');
+            const userQuestion = document.createElement('div');
+            userQuestion.className = 'bg-blue-500 rounded-lg p-2 max-w-[80%] ml-auto mb-2';
+            userQuestion.textContent = question;
+            historyDiv.appendChild(userQuestion);
+            
+            // 清空输入框
+            questionInput.value = '';
+            
+            // 滚动到底部
+            historyDiv.scrollTop = historyDiv.scrollHeight;
+            
+            // 模拟AI回答
+            setTimeout(() => {
+                // 生成基于文档内容的模拟回答
+                const answer = generateDocumentAnswer(question, documentContent.content);
+                
+                // 添加AI回答到历史
+                const aiAnswer = document.createElement('div');
+                aiAnswer.className = 'bg-gray-600 rounded-lg p-2 max-w-[80%]';
+                aiAnswer.textContent = answer;
+                historyDiv.appendChild(aiAnswer);
+                
+                // 滚动到底部
+                historyDiv.scrollTop = historyDiv.scrollHeight;
+                
+                // 保存问答历史
+                saveQAHistory(documentContent.id, question, answer);
+                log(`文档问答回答: ${answer.substring(0, 100)}...`, 'info');
+            }, 1500);
+        }
+        
+        // 生成文档回答
+        function generateDocumentAnswer(question, documentContent) {
+            // 简单的关键词匹配和回答生成
+            const lowercaseQuestion = question.toLowerCase();
+            
+            if (lowercaseQuestion.includes('文档类型')) {
+                const typeMatch = documentContent.match(/文档类型: ([^\n]+)/);
+                return typeMatch ? `文档类型是: ${typeMatch[1]}` : '文档类型信息未找到';
+            } else if (lowercaseQuestion.includes('文件大小')) {
+                const sizeMatch = documentContent.match(/文件大小: ([^\n]+)/);
+                return sizeMatch ? `文件大小是: ${sizeMatch[1]}` : '文件大小信息未找到';
+            } else if (lowercaseQuestion.includes('内容')) {
+                return `文档主要内容包括: ${documentContent.split('\n').filter(line => line.startsWith('1.') || line.startsWith('2.') || line.startsWith('3.') || line.startsWith('4.') || line.startsWith('5.')).join(' ')}`;
+            } else if (lowercaseQuestion.includes('名称') || lowercaseQuestion.includes('叫什么')) {
+                const nameMatch = documentContent.match(/这是文档"([^"]+)"/);
+                return nameMatch ? `文档名称是: ${nameMatch[1]}` : '文档名称信息未找到';
+            } else {
+                return `这是对您问题的回答: "${question}"\n\n根据文档内容，我理解到: ${documentContent.substring(0, 200)}...`;
+            }
+        }
+        
+        // 保存问答历史
+        function saveQAHistory(documentId, question, answer) {
+            const qaHistory = JSON.parse(localStorage.getItem(`qaHistory_${documentId}`)) || [];
+            qaHistory.push({
+                question: question,
+                answer: answer,
+                timestamp: new Date().toISOString()
+            });
+            localStorage.setItem(`qaHistory_${documentId}`, JSON.stringify(qaHistory));
+        }
+        
+        // 刷新文档问答
+        function refreshDocumentQA() {
+            loadDocumentContent();
+            log('刷新文档问答', 'info');
+        }
+
+        // 刷新记忆
+        function refreshMemory() {
+            // 模拟刷新过程
+            alert('记忆已刷新！');
+        }
+
+        // 查看记忆详情
+        function viewMemoryDetail(memoryItem) {
+            const title = memoryItem.querySelector('h4').textContent;
+            const date = memoryItem.querySelector('span').textContent;
+            const content = memoryItem.querySelector('p').textContent;
+            
+            document.getElementById('memory-detail-title').textContent = title;
+            document.getElementById('memory-detail-date').textContent = date;
+            document.getElementById('memory-detail-content').textContent = content;
+            
+            openModal('memoryDetailModal');
+        }
+
+        // 删除记忆
+        function deleteMemory() {
+            // 模拟删除过程
+            alert('记忆已删除！');
+            closeModal('memoryDetailModal');
+        }
+
+        // 清理所有记忆
+        function clearAllMemory() {
+            if (confirm('确定要清理所有记忆吗？此操作不可恢复！')) {
+                // 模拟清理过程
+                alert('所有记忆已清理！');
+            }
+        }
+
+        // 保存记忆设置
+        function saveMemorySettings() {
+            const storagePolicy = document.getElementById('storage-policy').value;
+            const retentionDays = document.getElementById('retention-days').value;
+            const maxMemories = document.getElementById('max-memories').value;
+            
+            // 保存到本地存储
+            localStorage.setItem('memorySettings', JSON.stringify({
+                storagePolicy: storagePolicy,
+                retentionDays: retentionDays,
+                maxMemories: maxMemories
+            }));
+            
+            alert('记忆设置已保存！');
+            closeModal('memorySettingsModal');
+        }
+
+        // 打开智能客服聊天窗口
+        function openSmartServiceChat() {
+            document.getElementById('smartServiceChat').classList.remove('hidden');
+        }
+
+        // 关闭智能客服聊天窗口
+        function closeSmartServiceChat() {
+            document.getElementById('smartServiceChat').classList.add('hidden');
+        }
+
+        // 发送智能客服消息
+        function sendSmartServiceMessage(event) {
+            if (event && event.key !== 'Enter') {
+                return;
+            }
+            
+            const inputElement = document.getElementById('smart-service-input');
+            const message = inputElement.value.trim();
+            
+            if (!message) {
+                return;
+            }
+            
+            // 添加用户消息
+            const messagesContainer = document.getElementById('smart-service-messages');
+            const userMessage = document.createElement('div');
+            userMessage.className = 'bg-blue-500 rounded-lg p-3 max-w-[80%] ml-auto';
+            userMessage.textContent = message;
+            messagesContainer.appendChild(userMessage);
+            
+            // 清空输入框
+            inputElement.value = '';
+            
+            // 滚动到底部
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            
+            // 模拟智能客服回复
+            setTimeout(() => {
+                const botMessage = document.createElement('div');
+                botMessage.className = 'bg-gray-700 rounded-lg p-3 max-w-[80%]';
+                botMessage.textContent = getSmartServiceResponse(message);
+                messagesContainer.appendChild(botMessage);
+                
+                // 滚动到底部
+                messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            }, 1000);
+        }
+
+        // 获取智能客服回复
+        function getSmartServiceResponse(userMessage) {
+            const responses = [
+                '我理解您的问题，让我为您查询相关信息。',
+                '感谢您的提问，我会尽快为您解答。',
+                '这个问题很常见，通常可以通过以下方法解决...',
+                '我需要更多信息来回答您的问题，请提供更多细节。',
+                '好的，我会为您转接相关专业人员。'
+            ];
+            
+            // 简单的关键词匹配
+            if (userMessage.includes('数据库')) {
+                return '关于数据库工具，您可以在左侧工具中心找到数据库工具，支持SQLite、MySQL、PostgreSQL和MongoDB等多种数据库类型。';
+            } else if (userMessage.includes('API')) {
+                return '关于API工具，您可以在左侧工具中心找到API工具，支持测试和保存API配置。';
+            } else if (userMessage.includes('文档')) {
+                return '关于文档解析工具，您可以在左侧工具中心找到文档解析工具，支持PDF、Word、文本文件和HTML等多种文档类型。';
+            } else if (userMessage.includes('记忆')) {
+                return '关于记忆管理，您可以在左侧工具中心找到记忆管理功能，支持查看和清理记忆数据。';
+            }
+            
+            return responses[Math.floor(Math.random() * responses.length)];
+        }
+
+        // 保存系统设置
+        function saveSettings() {
+            const systemPrompt = document.getElementById('system-prompt').value;
+            const userIdentity = document.getElementById('user-identity').value;
+            const multiModelEnabled = document.getElementById('multi-model-enabled').checked;
+            
+            // 保存到本地存储
+            localStorage.setItem('systemPrompt', systemPrompt);
+            localStorage.setItem('userIdentity', userIdentity);
+            localStorage.setItem('multiModelEnabled', multiModelEnabled);
+            
+            // 保存选中的模型
+            const selectedModels = getSelectedModels();
+            localStorage.setItem('selectedModels', JSON.stringify(selectedModels));
+            
+            alert('系统设置已保存！');
+            closeModal('settingsModal');
+        }
+        
+        // 点赞消息
+        function likeMessage(button, model) {
+            const likeCountSpan = button.querySelector('.like-count');
+            let likeCount = parseInt(likeCountSpan.textContent) || 0;
+            
+            // 切换点赞状态
+            if (button.classList.contains('liked')) {
+                button.classList.remove('liked');
+                button.innerHTML = '<i class="far fa-thumbs-up"></i><span class="like-count ml-1">' + (--likeCount) + '</span>';
+                log(`用户取消对模型${model}回答的点赞`, 'info');
+            } else {
+                button.classList.add('liked');
+                button.innerHTML = '<i class="fas fa-thumbs-up text-yellow-500"></i><span class="like-count ml-1">' + (++likeCount) + '</span>';
+                log(`用户点赞了模型${model}的回答`, 'info');
+            }
+            
+            // 保存点赞数据
+            saveFeedbackData(model, 'like', likeCount);
+        }
+        
+        // 切换评论表单
+        function toggleComment(button, model) {
+            const messageDiv = button.closest('.chat-message-assistant');
+            const commentForm = messageDiv.querySelector('.comment-form');
+            
+            if (commentForm.classList.contains('hidden')) {
+                commentForm.classList.remove('hidden');
+                log(`用户打开模型${model}回答的评论表单`, 'info');
+            } else {
+                commentForm.classList.add('hidden');
+                log(`用户关闭模型${model}回答的评论表单`, 'info');
+            }
+        }
+        
+        // 提交评论
+        function submitComment(button) {
+            const commentForm = button.closest('.comment-form');
+            const commentInput = commentForm.querySelector('textarea');
+            const commentText = commentInput.value.trim();
+            
+            if (!commentText) {
+                alert('请输入评论内容');
+                return;
+            }
+            
+            const messageDiv = commentForm.closest('.chat-message-assistant');
+            const commentsList = messageDiv.querySelector('.comments-list');
+            const commentCountSpan = messageDiv.querySelector('.comment-count');
+            const model = messageDiv.querySelector('.model-badge') ? messageDiv.querySelector('.model-badge').textContent : '';
+            
+            // 创建新的评论元素
+            const commentDiv = document.createElement('div');
+            commentDiv.className = 'bg-gray-600 rounded-lg p-2 text-sm';
+            commentDiv.innerHTML = '<div class="flex justify-between items-start">' +
+                '<span class="text-xs text-gray-400">' + new Date().toLocaleTimeString() + '</span>' +
+                '<button class="text-gray-400 hover:text-red-500 text-xs" onclick="deleteComment(this)">' +
+                    '<i class="fas fa-trash"></i>' +
+                '</button>' +
+            '</div>' +
+            '<p>' + commentText + '</p>';
+            
+            commentsList.appendChild(commentDiv);
+            
+            // 更新评论计数
+            let commentCount = parseInt(commentCountSpan.textContent) || 0;
+            commentCountSpan.textContent = ++commentCount;
+            
+            // 清空输入框并隐藏评论表单
+            commentInput.value = '';
+            commentForm.classList.add('hidden');
+            
+            log(`用户对模型${model}的回答添加评论: ${commentText.substring(0, 100)}...`, 'info');
+            
+            // 保存评论数据
+            saveFeedbackData(model, 'comment', commentCount, commentText);
+        }
+        
+        // 取消评论
+        function cancelComment(button) {
+            const commentForm = button.closest('.comment-form');
+            const commentInput = commentForm.querySelector('textarea');
+            
+            // 清空输入框并隐藏评论表单
+            commentInput.value = '';
+            commentForm.classList.add('hidden');
+            
+            log('用户取消添加评论', 'info');
+        }
+        
+        // 删除评论
+        function deleteComment(button) {
+            if (confirm('确定要删除这条评论吗？')) {
+                const commentDiv = button.closest('.bg-gray-600');
+                const commentsList = commentDiv.closest('.comments-list');
+                const messageDiv = commentsList.closest('.chat-message-assistant');
+                const commentCountSpan = messageDiv.querySelector('.comment-count');
+                const model = messageDiv.querySelector('.model-badge') ? messageDiv.querySelector('.model-badge').textContent : '';
+                
+                // 删除评论
+                commentsList.removeChild(commentDiv);
+                
+                // 更新评论计数
+                let commentCount = parseInt(commentCountSpan.textContent) || 0;
+                commentCountSpan.textContent = Math.max(0, --commentCount);
+                
+                log(`用户删除了模型${model}回答的一条评论`, 'info');
+                
+                // 更新评论数据
+                saveFeedbackData(model, 'comment', commentCount);
+            }
+        }
+        
+        // 保存反馈数据
+        function saveFeedbackData(model, type, count, content = '') {
+            // 获取现有反馈数据
+            const feedbackData = JSON.parse(localStorage.getItem('feedbackData') || '{}');
+            
+            // 如果没有模型数据，创建一个新对象
+            if (!feedbackData[model]) {
+                feedbackData[model] = {
+                    likes: 0,
+                    comments: 0,
+                    commentList: []
+                };
+            }
+            
+            // 更新数据
+            if (type === 'like') {
+                feedbackData[model].likes = count;
+            } else if (type === 'comment') {
+                feedbackData[model].comments = count;
+                if (content) {
+                    feedbackData[model].commentList.push({
+                        content: content,
+                        timestamp: new Date().toISOString()
+                    });
+                }
+            }
+            
+            // 保存到本地存储
+            localStorage.setItem('feedbackData', JSON.stringify(feedbackData));
+            
+            log(`已保存模型${model}的反馈数据: ${type} = ${count}`, 'info');
+        }
+        
+        // 保存智能客服设置
+        function saveSmartServiceSettings() {
+            const enabled = document.getElementById('smart-service-enabled').checked;
+            const name = document.getElementById('smart-service-name').value;
+            const avatar = document.getElementById('smart-service-avatar').files[0];
+            const greeting = document.getElementById('smart-service-greeting').value;
+            
+            // 保存到本地存储
+            localStorage.setItem('smartServiceSettings', JSON.stringify({
+                enabled: enabled,
+                name: name,
+                avatar: avatar ? URL.createObjectURL(avatar) : null,
+                greeting: greeting
+            }));
+            
+            // 更新显示
+            if (name) {
+                document.getElementById('smart-service-name-display').textContent = name;
+            }
+            
+            if (avatar) {
+                document.getElementById('smart-service-avatar-img').src = URL.createObjectURL(avatar);
+            }
+            
+            alert('智能客服设置已保存！');
+            closeModal('smartServiceModal');
+        }
+
+        // 初始化页面
+        document.addEventListener('DOMContentLoaded', function() {
+            // 初始化日志系统
+            initLogs();
+            
+            log('页面初始化开始', 'info');
+            
+            // 加载保存的配置
+            const databaseConfig = localStorage.getItem('databaseConfig');
+            if (databaseConfig) {
+                const config = JSON.parse(databaseConfig);
+                document.getElementById('database-type').value = config.type;
+                document.getElementById('database-connection').value = config.connection;
+                document.getElementById('database-status').classList.remove('status-disconnected');
+                document.getElementById('database-status').classList.add('status-connected');
+                log(`已加载数据库配置: ${config.type}`, 'info');
+            }
+            
+            const apiConfig = localStorage.getItem('apiConfig');
+            if (apiConfig) {
+                const config = JSON.parse(apiConfig);
+                document.getElementById('api-name').value = config.name;
+                document.getElementById('api-url').value = config.url;
+                document.getElementById('api-key').value = config.key;
+                document.getElementById('api-status').classList.remove('status-disconnected');
+                document.getElementById('api-status').classList.add('status-connected');
+                log(`已加载API配置: ${config.name}`, 'info');
+            }
+            
+            const documentConfig = localStorage.getItem('documentConfig');
+            if (documentConfig) {
+                const config = JSON.parse(documentConfig);
+                document.getElementById('document-type').value = config.type;
+                document.getElementById('document-status').classList.remove('status-disconnected');
+                document.getElementById('document-status').classList.add('status-connected');
+                log(`已加载文档配置: ${config.type}`, 'info');
+            }
+            
+            // 加载系统设置
+            const systemPrompt = localStorage.getItem('systemPrompt');
+            const userIdentity = localStorage.getItem('userIdentity');
+            const multiModelEnabled = localStorage.getItem('multiModelEnabled') === 'true';
+            
+            if (systemPrompt) {
+                document.getElementById('system-prompt').value = systemPrompt;
+                log(`已加载系统提示词: ${systemPrompt.substring(0, 50)}...`, 'info');
+            }
+            if (userIdentity) {
+                document.getElementById('user-identity').value = userIdentity;
+                log(`已加载用户身份: ${userIdentity}`, 'info');
+            }
+            if (multiModelEnabled) {
+                document.getElementById('multi-model-enabled').checked = multiModelEnabled;
+                document.getElementById('model-selection').classList.remove('hidden');
+                log(`已加载多模型模式设置: ${multiModelEnabled}`, 'info');
+            }
+            
+            // 加载选中的模型
+            const selectedModels = JSON.parse(localStorage.getItem('selectedModels') || '[]');
+            if (selectedModels.length > 0) {
+                // 取消所有模型的选中状态
+                document.getElementById('model-gpt3').checked = false;
+                document.getElementById('model-gpt4').checked = false;
+                document.getElementById('model-claude').checked = false;
+                document.getElementById('model-gemini').checked = false;
+                
+                // 选中保存的模型
+                selectedModels.forEach(model => {
+                    if (document.getElementById(`model-${model}`)) {
+                        document.getElementById(`model-${model}`).checked = true;
+                    }
+                });
+                log(`已加载选中的模型: ${selectedModels.join(', ')}`, 'info');
+            }
+            
+            // 监听多模型启用开关
+            document.getElementById('multi-model-enabled').addEventListener('change', function() {
+                if (this.checked) {
+                    document.getElementById('model-selection').classList.remove('hidden');
+                } else {
+                    document.getElementById('model-selection').classList.add('hidden');
+                }
+            });
+            
+            // 加载智能客服设置
+            const smartServiceSettings = localStorage.getItem('smartServiceSettings');
+            if (smartServiceSettings) {
+                const config = JSON.parse(smartServiceSettings);
+                document.getElementById('smart-service-enabled').checked = config.enabled;
+                document.getElementById('smart-service-name').value = config.name;
+                document.getElementById('smart-service-greeting').value = config.greeting;
+                
+                if (config.name) {
+                    document.getElementById('smart-service-name-display').textContent = config.name;
+                }
+                
+                if (config.avatar) {
+                    document.getElementById('smart-service-avatar-img').src = config.avatar;
+                }
+                log(`已加载智能客服设置: ${config.name}`, 'info');
+            }
+            
+            log('页面初始化完成', 'info');
+        });
+    </script>
+</body>
+</html>
